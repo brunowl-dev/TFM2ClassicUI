@@ -42,11 +42,13 @@ const PANEL_W: u32 = 280;
 const ROW_H: u32 = 40;
 const ROW_GAP: u32 = 4;
 
-/// Frames em que o menu lateral fica visível para o jogo aceitar o atalho.
-const KEY_AT: u32 = 2;
-const KEY_DONE: u32 = 12;
+/// O atalho vai primeiro com o menu lateral escondido (sem piscar). Se a aba não
+/// mudar em `KEY_WAIT` frames, repete com ele visível.
+const KEY_WAIT: u32 = 15;
+/// Frames para o menu reaparecer antes de repetir a tecla.
+const KEY_SHOWN_AT: u32 = 2;
 /// Frames parado na Home antes de abrir a Gaming House sozinho.
-const HOUSE_DELAY: u32 = 30;
+const HOUSE_DELAY: u32 = 5;
 
 /// (botão da barra, item do menu lateral, chave do texto no jogo). Os itens são
 /// identificados pela posição nesta lista. O Messenger fica de fora: não tem atalho.
@@ -88,8 +90,8 @@ struct State {
     tab: Option<String>,
     /// Painel aberto: 0 = nenhum, n = GROUPS[n - 1].
     menu: usize,
-    /// Atalho em andamento: (tecla, frames desde o pedido).
-    sending: Option<(u8, u32)>,
+    /// Atalho em andamento: (tecla, frames desde o pedido, menu lateral visível).
+    sending: Option<(u8, u32, bool)>,
     /// Ainda falta abrir a Gaming House desde a última entrada no gerenciamento.
     house_opened: bool,
     home_frames: u32,
@@ -203,7 +205,7 @@ fn send_item(ctx: &mut StableClient<'_>, st: &mut State, item: usize) {
     match shortcut(ctx, item) {
         Some((name, code)) => {
             log(&format!("atalho pedido: {name}"));
-            st.sending = Some((code, 0));
+            st.sending = Some((code, 0, false));
         }
         None => log(&format!("item {item} sem atalho")),
     }
@@ -243,6 +245,7 @@ fn update(ctx: &mut StableClient<'_>, st: &mut State) {
     if tab != st.tab {
         log(&format!("aba {:?} -> {:?}", st.tab, tab));
         st.tab = tab;
+        st.sending = None;
         close_panel(ctx, st);
     }
     if probe {
@@ -293,13 +296,17 @@ fn update(ctx: &mut StableClient<'_>, st: &mut State) {
         }
     }
 
-    if let Some((code, frame)) = st.sending {
-        if frame == KEY_AT {
-            log(&format!("atalho enviado: {}", keys::tap(code)));
+    if let Some((code, frame, shown)) = st.sending {
+        if frame == if shown { KEY_SHOWN_AT } else { 0 } {
+            log(&format!("atalho enviado (menu visível: {shown}): {}", keys::tap(code)));
         }
-        st.sending = (frame < KEY_DONE).then_some((code, frame + 1));
+        st.sending = match (frame < KEY_WAIT, shown) {
+            (true, _) => Some((code, frame + 1, shown)),
+            (false, false) => Some((code, 0, true)),
+            (false, true) => None,
+        };
     }
-    set_visible(ctx, SIDEBAR, st.sending.is_some());
+    set_visible(ctx, SIDEBAR, matches!(st.sending, Some((_, _, true))));
 }
 
 impl StableExtension for Client {
