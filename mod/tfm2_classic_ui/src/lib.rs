@@ -42,13 +42,13 @@ const ITEMS: &[&str] = &[
     "recruit_category", "group_club", "info_category", "group_data", "etc_category",
 ];
 
-/// (botão da barra, itens do menu lateral que ele mostra, altura do painel)
+/// (chave do botão em text/ui.i18n, itens do menu lateral que ele mostra, altura do painel)
 const GROUPS: &[(&str, &[&str], u32)] = &[
-    ("Team", &["team_category", "house_category"], 210),
-    ("Management", &["recruit_category", "info_category"], 294),
-    ("Competition", &["schedule_category"], 88),
-    ("Game", &["home", "news_category"], 126),
-    ("System", &["search", "etc_category"], 170),
+    ("team", &["team_category", "house_category"], 210),
+    ("management", &["recruit_category", "info_category"], 294),
+    ("competition", &["schedule_category"], 88),
+    ("game", &["home", "news_category"], 126),
+    ("system", &["search", "etc_category"], 170),
 ];
 
 /// Grupo aberto: 0 = nenhum, n = GROUPS[n - 1].
@@ -93,15 +93,18 @@ fn spawn_bar(ctx: &mut StableClient<'_>) {
         "classic_bar:color {{ width: 1920px; height: {BAR_H}px; anchor_y: 1; pivot_y: 1; color: #fffffeff; \
          child_type: LeftToRight {{ spacing: {BUTTON_GAP}px; }}"
     );
-    for i in 0..GROUPS.len() {
+    for (i, (key, _, _)) in GROUPS.iter().enumerate() {
         let x = if i == 0 { BUTTON_X } else { 0 };
         let _ = write!(
             src,
             " #b{i}:button {{ x: {x}px; y: 4px; width: {BUTTON_W}px; height: 64px; \
-             source: \"asset/{MOD_ID}/ui/btn_{i}\"; color: #ffffffff; \
+             source: \"asset/{MOD_ID}/ui/button\"; color: #ffffffff; \
              hover_sound: \"asset/base/sound/sfx/UI_mouse_hover\"; \
              click_sound: \"asset/base/sound/sfx/UI_mouse_click\"; \
-             hover: {{ color: #fff2b0ff; }} active: {{ color: #ffd866ff; }} }}"
+             hover: {{ color: #fff2b0ff; }} active: {{ color: #ffd866ff; }} \
+             #label:label {{ @\"asset/base/style/main#bold_label\"; ignore_event: true; width: 100%; height: 100%; \
+             align_x: Center; align_y: Center; size: 26; color: #ffffffff; \
+             text: \"#asset/{MOD_ID}/text/ui?bar.{key}\"; }} }}"
         );
     }
     src.push_str(" }");

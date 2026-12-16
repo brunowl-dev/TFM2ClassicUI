@@ -1,0 +1,155 @@
+{
+  "en": {
+    "bar": {
+      "team": "Team",
+      "management": "Management",
+      "competition": "Competition",
+      "game": "Game",
+      "system": "System"
+    }
+  },
+  "pt-BR": {
+    "bar": {
+      "team": "Equipe",
+      "management": "Gestão",
+      "competition": "Competição",
+      "game": "Jogo",
+      "system": "Sistema"
+    }
+  },
+  "es-ES": {
+    "bar": {
+      "team": "Equipo",
+      "management": "Gestión",
+      "competition": "Competición",
+      "game": "Juego",
+      "system": "Sistema"
+    }
+  },
+  "fr": {
+    "bar": {
+      "team": "Équipe",
+      "management": "Gestion",
+      "competition": "Compétition",
+      "game": "Jeu",
+      "system": "Système"
+    }
+  },
+  "de": {
+    "bar": {
+      "team": "Team",
+      "management": "Verwaltung",
+      "competition": "Wettbewerb",
+      "game": "Spiel",
+      "system": "System"
+    }
+  },
+  "it": {
+    "bar": {
+      "team": "Squadra",
+      "management": "Gestione",
+      "competition": "Competizione",
+      "game": "Gioco",
+      "system": "Sistema"
+    }
+  },
+  "nl": {
+    "bar": {
+      "team": "Team",
+      "management": "Beheer",
+      "competition": "Competitie",
+      "game": "Spel",
+      "system": "Systeem"
+    }
+  },
+  "pl": {
+    "bar": {
+      "team": "Drużyna",
+      "management": "Zarządzanie",
+      "competition": "Rozgrywki",
+      "game": "Gra",
+      "system": "System"
+    }
+  },
+  "ru": {
+    "bar": {
+      "team": "Команда",
+      "management": "Управление",
+      "competition": "Турниры",
+      "game": "Игра",
+      "system": "Система"
+    }
+  },
+  "tr": {
+    "bar": {
+      "team": "Takım",
+      "management": "Yönetim",
+      "competition": "Müsabaka",
+      "game": "Oyun",
+      "system": "Sistem"
+    }
+  },
+  "vi": {
+    "bar": {
+      "team": "Đội",
+      "management": "Quản lý",
+      "competition": "Thi đấu",
+      "game": "Trò chơi",
+      "system": "Hệ thống"
+    }
+  },
+  "th": {
+    "bar": {
+      "team": "ทีม",
+      "management": "การจัดการ",
+      "competition": "การแข่งขัน",
+      "game": "เกม",
+      "system": "ระบบ"
+    }
+  },
+  "ko": {
+    "bar": {
+      "team": "팀",
+      "management": "관리",
+      "competition": "대회",
+      "game": "게임",
+      "system": "시스템"
+    }
+  },
+  "ja": {
+    "bar": {
+      "team": "チーム",
+      "management": "運営",
+      "competition": "大会",
+      "game": "ゲーム",
+      "system": "システム"
+    }
+  },
+  "zh-hans": {
+    "bar": {
+      "team": "战队",
+      "management": "管理",
+      "competition": "赛事",
+      "game": "游戏",
+      "system": "系统"
+    }
+  },
+  "zh-hant": {
+    "bar": {
+      "team": "戰隊",
+      "management": "管理",
+      "competition": "賽事",
+      "game": "遊戲",
+      "system": "系統"
+    }
+  },
+  "haw": {
+    "bar": {
+      "team": "Team",
+      "management": "Management",
+      "competition": "Competition",
+      "game": "Game",
+      "system": "System"
+    }
+  }
+}
