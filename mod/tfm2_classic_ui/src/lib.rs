@@ -25,11 +25,14 @@ const HOUSE: &str = "main.top.right.gaming_house_bg";
 
 const SCREEN_W: u32 = 1920;
 const SCREEN_H: u32 = 1080;
-const BAR_H: u32 = 72;
+const BAR_H: u32 = 48;
 const CONTENT_W: u32 = 1656;
 /// x absoluto do conteúdo, centralizado.
 const CONTENT_X: f32 = ((SCREEN_W - CONTENT_W) / 2) as f32;
-/// Botões da barra (imagens geradas por art/make_buttons.py) e o menu lateral.
+/// Conteúdo mais alto que o original (56) para a barra não cobrir o rodapé das telas.
+const CONTENT_Y: u32 = 40;
+const CONTENT_Y_GAME: u32 = 56;
+/// Botões da barra e menu lateral.
 const BUTTON_X: u32 = 28;
 const BUTTON_W: u32 = 360;
 const BUTTON_GAP: u32 = 16;
@@ -97,14 +100,9 @@ fn spawn_bar(ctx: &mut StableClient<'_>) {
         let x = if i == 0 { BUTTON_X } else { 0 };
         let _ = write!(
             src,
-            " #b{i}:button {{ x: {x}px; y: 4px; width: {BUTTON_W}px; height: 64px; \
-             source: \"asset/{MOD_ID}/ui/button\"; color: #ffffffff; \
-             hover_sound: \"asset/base/sound/sfx/UI_mouse_hover\"; \
-             click_sound: \"asset/base/sound/sfx/UI_mouse_click\"; \
-             hover: {{ color: #fff2b0ff; }} active: {{ color: #ffd866ff; }} \
-             #label:label {{ @\"asset/base/style/main#bold_label\"; ignore_event: true; width: 100%; height: 100%; \
-             align_x: Center; align_y: Center; size: 26; color: #ffffffff; \
-             text: \"#asset/{MOD_ID}/text/ui?bar.{key}\"; }} }}"
+            " #b{i}:color_icon_button {{ @\"asset/base/style/main#tertiary_button\"; x: {x}px; y: 4px; \
+             width: {BUTTON_W}px; height: 40px; text: {{ text: \"#asset/{MOD_ID}/text/ui?bar.{key}\"; \
+             font: \"asset/base/font/set/bold\"; size: 18; align_x: Center; align_y: Center; }} }}"
         );
     }
     src.push_str(" }");
@@ -117,6 +115,15 @@ fn spawn_bar(ctx: &mut StableClient<'_>) {
         if !ok {
             log(&format!("clique não registrado: b{i}"));
         }
+    }
+}
+
+/// `z` não passa para os filhos: sem isto o fundo do painel cobre os próprios botões.
+fn set_z(ctx: &mut StableClient<'_>, path: &str, z: u32) {
+    ctx.ui_set_properties(path, &format!("z: {z};"));
+    let child_z = if z == 0 { 0 } else { z + 1 };
+    for child in ctx.ui_child_names(path) {
+        set_z(ctx, &format!("{path}.{child}"), child_z);
     }
 }
 
@@ -137,7 +144,8 @@ fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
         // Centralizado sobre o botão que o abriu; z para ficar acima do conteúdo.
         let x = BUTTON_X + (menu as u32 - 1) * (BUTTON_W + BUTTON_GAP) + (BUTTON_W - SIDEBAR_W) / 2;
         let y = SCREEN_H - BAR_H - height;
-        let ok = ctx.ui_set_properties(SIDEBAR, &format!("x: {x}px; y: {y}px; height: {height}px; z: 200;"));
+        let ok = ctx.ui_set_properties(SIDEBAR, &format!("x: {x}px; y: {y}px; height: {height}px;"));
+        set_z(ctx, SIDEBAR, 200);
         log(&format!("painel x={x} y={y} h={height}: {ok}"));
     }
 }
@@ -148,20 +156,17 @@ fn place_content(ctx: &mut StableClient<'_>, content_x: &mut f32) {
     if let Some((x, ..)) = ctx.ui_node_rect(CONTENT) {
         if (x - CONTENT_X).abs() > 0.5 {
             *content_x += CONTENT_X - x;
-            ctx.ui_set_properties(CONTENT, &format!("x: {content_x}px;"));
         }
     }
-    // Sobe a casa para a barra não cortar o botão "Manage House".
-    if ctx.ui_exists(HOUSE) {
-        ctx.ui_set_properties(HOUSE, "y: -16px;");
-    }
+    ctx.ui_set_properties(CONTENT, &format!("x: {content_x}px; y: {CONTENT_Y}px;"));
 }
 
 /// Devolve o menu lateral ao estado original do jogo.
 fn restore(ctx: &mut StableClient<'_>) {
     ctx.ui_remove_node(BAR);
-    ctx.ui_set_properties(CONTENT, "x: 0px;");
-    ctx.ui_set_properties(SIDEBAR, "x: 0px; y: 0px; height: 1080px; z: 0;");
+    ctx.ui_set_properties(CONTENT, &format!("x: 0px; y: {CONTENT_Y_GAME}px;"));
+    ctx.ui_set_properties(SIDEBAR, "x: 0px; y: 0px; height: 1080px;");
+    set_z(ctx, SIDEBAR, 0);
     set_visible(ctx, SIDEBAR, true);
     for item in ITEMS {
         set_visible(ctx, &format!("{SIDEBAR}.{item}"), true);
