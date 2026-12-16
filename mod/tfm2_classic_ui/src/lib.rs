@@ -98,6 +98,9 @@ static CLICKED_ITEM: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Default)]
 struct State {
+    /// Cena atual e frames nela (levantamento para a van antes da partida).
+    scene: Option<ClientSceneKindV1>,
+    scene_frames: u32,
     off: bool,
     keys_down: [bool; 2],
     tab: Option<String>,
@@ -255,6 +258,29 @@ fn click_messenger(ctx: &mut StableClient<'_>, frame: u32, mut cursor: (i32, i32
     Some((frame + 1, cursor))
 }
 
+/// Registra cada cena nova e os dois primeiros níveis da UI dela, uma vez por
+/// troca: é onde a van/ônibus antes da partida vai ter de ser desenhada.
+fn probe_scene(ctx: &mut StableClient<'_>, st: &mut State) {
+    let scene = ctx.client_scene_kind();
+    if scene != st.scene {
+        log(&format!("cena {:?} -> {scene:?}", st.scene));
+        st.scene = scene;
+        st.scene_frames = 0;
+    }
+    st.scene_frames = st.scene_frames.saturating_add(1);
+    if st.scene_frames != 30 || scene == Some(ClientSceneKindV1::Main) {
+        return;
+    }
+    for root in ctx.ui_child_names("") {
+        let children: Vec<String> = ctx
+            .ui_child_names(&root)
+            .iter()
+            .map(|c| format!("{c} {:?}", ctx.ui_node_rect(&format!("{root}.{c}"))))
+            .collect();
+        log(&format!("  {root}: {children:?}"));
+    }
+}
+
 /// Devolve a tela ao estado original do jogo.
 fn restore(ctx: &mut StableClient<'_>, st: &mut State) {
     close_panel(ctx, st);
@@ -373,6 +399,9 @@ impl StableExtension for Client {
             Ok(g) => g,
             Err(e) => e.into_inner(),
         };
+        if ctx.is_in_game() {
+            probe_scene(ctx, &mut st);
+        }
         if !ctx.is_in_game()
             || ctx.client_scene_kind() != Some(ClientSceneKindV1::Main)
             || !ctx.ui_exists(SIDEBAR)
