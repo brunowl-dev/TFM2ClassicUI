@@ -118,15 +118,6 @@ fn spawn_bar(ctx: &mut StableClient<'_>) {
     }
 }
 
-/// `z` não passa para os filhos: sem isto o fundo do painel cobre os próprios botões.
-fn set_z(ctx: &mut StableClient<'_>, path: &str, z: u32) {
-    ctx.ui_set_properties(path, &format!("z: {z};"));
-    let child_z = if z == 0 { 0 } else { z + 1 };
-    for child in ctx.ui_child_names(path) {
-        set_z(ctx, &format!("{path}.{child}"), child_z);
-    }
-}
-
 fn set_visible(ctx: &mut StableClient<'_>, path: &str, visible: bool) {
     if ctx.ui_visible(path) == Some(!visible) {
         ctx.ui_set_visible(path, visible);
@@ -136,16 +127,18 @@ fn set_visible(ctx: &mut StableClient<'_>, path: &str, visible: bool) {
 fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
     let group = menu.checked_sub(1).and_then(|i| GROUPS.get(i));
     set_visible(ctx, SIDEBAR, group.is_some());
+    // O conteúdo vem depois do menu na árvore e rouba os cliques (`z` só muda o
+    // desenho, e gravar `z: 0` some com os nós): escondido enquanto o painel abre.
+    set_visible(ctx, CONTENT, group.is_none());
     let Some((_, shown, height)) = group else { return };
     for item in ITEMS {
         set_visible(ctx, &format!("{SIDEBAR}.{item}"), shown.contains(item));
     }
     if changed {
-        // Centralizado sobre o botão que o abriu; z para ficar acima do conteúdo.
+        // Centralizado sobre o botão que o abriu.
         let x = BUTTON_X + (menu as u32 - 1) * (BUTTON_W + BUTTON_GAP) + (BUTTON_W - SIDEBAR_W) / 2;
         let y = SCREEN_H - BAR_H - height;
         let ok = ctx.ui_set_properties(SIDEBAR, &format!("x: {x}px; y: {y}px; height: {height}px;"));
-        set_z(ctx, SIDEBAR, 200);
         log(&format!("painel x={x} y={y} h={height}: {ok}"));
     }
 }
@@ -166,7 +159,7 @@ fn restore(ctx: &mut StableClient<'_>) {
     ctx.ui_remove_node(BAR);
     ctx.ui_set_properties(CONTENT, &format!("x: 0px; y: {CONTENT_Y_GAME}px;"));
     ctx.ui_set_properties(SIDEBAR, "x: 0px; y: 0px; height: 1080px;");
-    set_z(ctx, SIDEBAR, 0);
+    set_visible(ctx, CONTENT, true);
     set_visible(ctx, SIDEBAR, true);
     for item in ITEMS {
         set_visible(ctx, &format!("{SIDEBAR}.{item}"), true);
@@ -260,7 +253,7 @@ impl StableExtension for Client {
             let changed = st.since_change <= 1;
             show_menu(ctx, menu, changed);
             // Espaçados: o retângulo só reflete a mudança depois do layout.
-            if matches!(st.since_change, 3 | 10 | 30) {
+            if menu == 0 && matches!(st.since_change, 3 | 10 | 30) {
                 place_content(ctx, &mut st.content_x);
             }
         }
