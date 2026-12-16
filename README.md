@@ -5,7 +5,7 @@
 Mod para **Teamfight Manager 2** (Team Samoyed) que traz de volta o jeito de gerenciar do
 **Teamfight Manager 1**.
 
-> 🚧 **Em desenvolvimento.** Ainda não está no Workshop. Feito para o jogo 0.8.0, no Windows.
+> 🚧 **Em desenvolvimento.** [Na Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3857404614). Feito para o jogo 0.8.0, no Windows.
 
 ---
 
@@ -47,7 +47,7 @@ original.
 A **Teamfight Manager 2** mod that brings back the way you managed your team in
 **Teamfight Manager 1**.
 
-> 🚧 **Work in progress.** Not on the Workshop yet. Made for game version 0.8.0, on Windows.
+> 🚧 **Work in progress.** [On the Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3857404614). Made for game version 0.8.0, on Windows.
 
 ### The idea
 
