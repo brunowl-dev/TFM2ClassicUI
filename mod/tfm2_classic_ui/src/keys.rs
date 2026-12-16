@@ -1,5 +1,7 @@
 //! Teclado e mouse pelo Windows: a API do mod não troca de aba.
 
+pub type Moved = ((i32, i32), (i32, i32), (i32, i32));
+
 /// Posição na interface (1920x1080, centralizada) -> pixel dentro da janela.
 pub fn to_client(x: f32, y: f32, width: i32, height: i32) -> (i32, i32) {
     let scale = (width as f32 / 1920.0).min(height as f32 / 1080.0);
@@ -58,8 +60,9 @@ mod os {
         true
     }
 
-    /// Leva o cursor até um ponto da interface e devolve onde ele estava.
-    pub fn move_cursor(x: f32, y: f32) -> Option<(i32, i32)> {
+    /// Leva o cursor até um ponto da interface. Devolve (onde estava, alvo, tamanho
+    /// da janela).
+    pub fn move_cursor(x: f32, y: f32) -> Option<super::Moved> {
         if !game_focused() {
             return None;
         }
@@ -74,9 +77,18 @@ mod os {
                 return None;
             }
             let (cx, cy) = super::to_client(x, y, rect[2], rect[3]);
-            SetCursorPos(origin[0] + cx, origin[1] + cy);
+            let target = (origin[0] + cx, origin[1] + cy);
+            SetCursorPos(target.0, target.1);
+            Some(((old[0], old[1]), target, (rect[2], rect[3])))
         }
-        Some((old[0], old[1]))
+    }
+
+    /// Um movimento de verdade, para o jogo atualizar o que está sob o cursor.
+    pub fn nudge() {
+        if game_focused() {
+            // SAFETY: apenas enfileira um movimento relativo de 1 px.
+            unsafe { mouse_event(1, 1, 0, 0, 0) };
+        }
     }
 
     pub fn set_cursor((x, y): (i32, i32)) {
@@ -102,14 +114,15 @@ mod os {
     pub fn tap(_vk: u8) -> bool {
         false
     }
-    pub fn move_cursor(_x: f32, _y: f32) -> Option<(i32, i32)> {
+    pub fn move_cursor(_x: f32, _y: f32) -> Option<super::Moved> {
         None
     }
+    pub fn nudge() {}
     pub fn set_cursor(_cursor: (i32, i32)) {}
     pub fn mouse_button(_down: bool) {}
 }
 
-pub use os::{game_focused, mouse_button, move_cursor, set_cursor, tap};
+pub use os::{game_focused, mouse_button, move_cursor, nudge, set_cursor, tap};
 
 #[cfg(test)]
 mod tests {

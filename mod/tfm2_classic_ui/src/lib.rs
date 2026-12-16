@@ -78,10 +78,13 @@ const ITEMS: &[(usize, &str, &str)] = &[
 ];
 const HOUSE_ITEM: usize = 4;
 
-/// Frames do clique simulado: mover o cursor, apertar, soltar e devolver.
+/// Frames do clique simulado: mover o cursor, mexer 1 px (hover), apertar, soltar e
+/// só depois devolver: devolvendo junto com a soltura o jogo não registra o clique.
 const MOUSE_MOVE: u32 = 3;
-const MOUSE_DOWN: u32 = 5;
-const MOUSE_UP: u32 = 7;
+const MOUSE_NUDGE: u32 = 5;
+const MOUSE_DOWN: u32 = 9;
+const MOUSE_UP: u32 = 13;
+const MOUSE_BACK: u32 = 20;
 /// Onde clicar no botão do menu lateral: à esquerda, onde o conteúdo não o cobre.
 const CLICK_X: f32 = 40.0;
 
@@ -237,12 +240,13 @@ fn click_messenger(ctx: &mut StableClient<'_>, frame: u32, mut cursor: (i32, i32
         MOUSE_MOVE => {
             let rect = ctx.ui_node_rect(&format!("{SIDEBAR}.{MESSENGER}"));
             let moved = rect.and_then(|(x, y, _, h)| keys::move_cursor(x + CLICK_X, y + h / 2.0));
-            log(&format!("messenger: retângulo={rect:?} cursor movido={}", moved.is_some()));
-            cursor = moved?;
+            log(&format!("messenger: retângulo={rect:?} (antes, alvo, janela)={moved:?}"));
+            cursor = moved?.0;
         }
         MOUSE_DOWN => keys::mouse_button(true),
-        MOUSE_UP => {
-            keys::mouse_button(false);
+        MOUSE_NUDGE => keys::nudge(),
+        MOUSE_UP => keys::mouse_button(false),
+        MOUSE_BACK => {
             keys::set_cursor(cursor);
             return None;
         }
