@@ -1,11 +1,13 @@
 //! TFM2 Classic UI: gerenciamento no estilo do Teamfight Manager 1.
 //!
-//! Primeira versão de teste: barra de botões embaixo que abre o menu do próprio
-//! jogo (movido, não recriado, para os cliques continuarem navegando).
-//! Teclas: O liga/desliga, P grava o estado no log.
+//! Barra de botões embaixo; cada um abre um painel do mod por cima da tela. A API
+//! não troca de aba, então o item do painel aperta o atalho do próprio jogo
+//! (lido do menu lateral, que fica escondido). Teclas: O liga/desliga, P loga.
 //!
-//! NÃO criar a casa (`gaming_house_bg`) fora da aba Gaming House: o jogo dá panic
-//! (data.rs, unwrap em None) e fecha. A casa é a própria aba.
+//! Aprendido no jogo (0.8.0):
+//! - criar a casa (`gaming_house_bg`) fora da aba dela dá panic e fecha o jogo;
+//! - o clique segue a ordem da árvore, não o `z`: o que abre por cima precisa ser
+//!   criado depois do conteúdo (aqui, direto em `main`).
 
 use std::fmt::Write as _;
 use std::fs;
@@ -16,60 +18,81 @@ use std::sync::Mutex;
 
 use mod_api_stable::{declare_stable_mod, ClientSceneKindV1, StableClient, StableExtension, StableHost, StableMod};
 
+mod keys;
+
 const MOD_ID: &str = "tfm2_classic_ui";
 
 const SIDEBAR: &str = "main.top.left";
 const BAR: &str = "main.classic_bar";
+const MENU_PANEL: &str = "main.classic_menu";
 const CONTENT: &str = "main.top.right";
-const HOUSE: &str = "main.top.right.gaming_house_bg";
 
 const SCREEN_W: u32 = 1920;
 const SCREEN_H: u32 = 1080;
 const BAR_H: u32 = 48;
-const CONTENT_W: u32 = 1656;
-/// x absoluto do conteúdo, centralizado.
-const CONTENT_X: f32 = ((SCREEN_W - CONTENT_W) / 2) as f32;
-/// Conteúdo mais alto que o original (56) para a barra não cobrir o rodapé das telas.
-const CONTENT_Y: u32 = 40;
-const CONTENT_Y_GAME: u32 = 56;
-/// Botões da barra e menu lateral.
+/// Com o menu lateral escondido o conteúdo vai para x=0: centraliza. O y é menor
+/// que o original (56) para a barra não cobrir o rodapé das telas.
+const CONTENT_POS: (u32, u32) = ((SCREEN_W - 1656) / 2, 40);
+const CONTENT_POS_GAME: (u32, u32) = (0, 56);
+
 const BUTTON_X: u32 = 28;
 const BUTTON_W: u32 = 360;
 const BUTTON_GAP: u32 = 16;
-const SIDEBAR_W: u32 = 264;
+const PANEL_W: u32 = 280;
+const ROW_H: u32 = 40;
+const ROW_GAP: u32 = 4;
 
-/// Filhos do menu lateral (vistos na sonda, jogo 0.8.0).
-const ITEMS: &[&str] = &[
-    "team_header", "search", "search_gap", "group_today", "home", "news_category", "group_team",
-    "team_category", "house_category", "group_competition", "schedule_category", "group_market",
-    "recruit_category", "group_club", "info_category", "group_data", "etc_category",
+/// Frames em que o menu lateral fica visível para o jogo aceitar o atalho.
+const KEY_AT: u32 = 2;
+const KEY_DONE: u32 = 12;
+/// Frames parado na Home antes de abrir a Gaming House sozinho.
+const HOUSE_DELAY: u32 = 30;
+
+/// (botão da barra, item do menu lateral, chave do texto no jogo). Os itens são
+/// identificados pela posição nesta lista. O Messenger fica de fora: não tem atalho.
+const ITEMS: &[(usize, &str, &str)] = &[
+    (0, "team_category.roaster", "roaster"),
+    (0, "team_category.coach", "coach"),
+    (0, "team_category.training", "training"),
+    (0, "team_category.academy", "academy"),
+    (0, "house_category.house", "house"),
+    (1, "recruit_category.recruitment", "recruitment"),
+    (1, "recruit_category.solorank", "solorank"),
+    (1, "info_category.facility", "facility"),
+    (1, "info_category.finance", "finance"),
+    (1, "info_category.sponsor", "sponsor"),
+    (1, "info_category.fan", "fan"),
+    (1, "info_category.information", "information"),
+    (2, "schedule_category.schedule", "schedule"),
+    (2, "schedule_category.rank", "rank"),
+    (3, "home.home", "home"),
+    (3, "news_category.news", "news"),
+    (4, "etc_category.game_info", "game_info"),
+    (4, "etc_category.statistics", "statistics"),
+    (4, "etc_category.records", "records"),
 ];
+const HOUSE_ITEM: usize = 4;
 
-/// (chave do botão em text/ui.i18n, itens do menu lateral que ele mostra, altura do painel)
-const GROUPS: &[(&str, &[&str], u32)] = &[
-    ("team", &["team_category", "house_category"], 210),
-    ("management", &["recruit_category", "info_category"], 294),
-    ("competition", &["schedule_category"], 88),
-    ("game", &["home", "news_category"], 126),
-    ("system", &["search", "etc_category"], 170),
-];
+/// Chaves dos botões da barra em text/ui.i18n.
+const GROUPS: &[&str] = &["team", "management", "competition", "game", "system"];
 
-/// Grupo aberto: 0 = nenhum, n = GROUPS[n - 1].
-static MENU: AtomicUsize = AtomicUsize::new(0);
-/// Botão clicado neste frame. O handler só grava aqui: se a barra for recriada e o
-/// mesmo clique tiver dois handlers, o menu ainda alterna uma vez só.
-static CLICKED: AtomicUsize = AtomicUsize::new(0);
+/// Botão da barra e item do painel clicados (índice + 1). Os handlers só gravam
+/// aqui: se a UI for recriada e um clique tiver dois handlers, vale uma vez só.
+static CLICKED_BAR: AtomicUsize = AtomicUsize::new(0);
+static CLICKED_ITEM: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Default)]
 struct State {
     off: bool,
     keys_down: [bool; 2],
     tab: Option<String>,
+    /// Painel aberto: 0 = nenhum, n = GROUPS[n - 1].
     menu: usize,
-    /// `x` aplicado ao conteúdo (deslocamento sobre a posição que o layout daria).
-    content_x: f32,
-    /// Frames desde a última mudança; o log sai quando o layout já assentou.
-    since_change: u32,
+    /// Atalho em andamento: (tecla, frames desde o pedido).
+    sending: Option<(u8, u32)>,
+    /// Ainda falta abrir a Gaming House desde a última entrada no gerenciamento.
+    house_opened: bool,
+    home_frames: u32,
 }
 
 #[derive(Default)]
@@ -91,96 +114,192 @@ fn log(msg: &str) {
     }
 }
 
-fn spawn_bar(ctx: &mut StableClient<'_>) {
-    let mut src = format!(
-        "classic_bar:color {{ width: 1920px; height: {BAR_H}px; anchor_y: 1; pivot_y: 1; color: #fffffeff; \
-         child_type: LeftToRight {{ spacing: {BUTTON_GAP}px; }}"
-    );
-    for (i, (key, _, _)) in GROUPS.iter().enumerate() {
-        let x = if i == 0 { BUTTON_X } else { 0 };
-        let _ = write!(
-            src,
-            " #b{i}:color_icon_button {{ @\"asset/base/style/main#tertiary_button\"; x: {x}px; y: 4px; \
-             width: {BUTTON_W}px; height: 40px; text: {{ text: \"#asset/{MOD_ID}/text/ui?bar.{key}\"; \
-             font: \"asset/base/font/set/bold\"; size: 18; align_x: Center; align_y: Center; }} }}"
-        );
-    }
-    src.push_str(" }");
-    let spawned = ctx.ui_spawn_source("main", &src);
-    log(&format!("barra criada: {spawned}"));
-    for i in 0..GROUPS.len() {
-        let ok = ctx.ui_register_click(&format!("{BAR}.b{i}"), "", move |_| {
-            CLICKED.store(i + 1, Ordering::Relaxed);
-        });
-        if !ok {
-            log(&format!("clique não registrado: b{i}"));
-        }
-    }
-}
-
 fn set_visible(ctx: &mut StableClient<'_>, path: &str, visible: bool) {
     if ctx.ui_visible(path) == Some(!visible) {
         ctx.ui_set_visible(path, visible);
     }
 }
 
-fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
-    let group = menu.checked_sub(1).and_then(|i| GROUPS.get(i));
-    set_visible(ctx, SIDEBAR, group.is_some());
-    // O conteúdo vem depois do menu na árvore e rouba os cliques (`z` só muda o
-    // desenho, e gravar `z: 0` some com os nós): escondido enquanto o painel abre.
-    set_visible(ctx, CONTENT, group.is_none());
-    let Some((_, shown, height)) = group else { return };
-    for item in ITEMS {
-        set_visible(ctx, &format!("{SIDEBAR}.{item}"), shown.contains(item));
-    }
-    if changed {
-        // Centralizado sobre o botão que o abriu.
-        let x = BUTTON_X + (menu as u32 - 1) * (BUTTON_W + BUTTON_GAP) + (BUTTON_W - SIDEBAR_W) / 2;
-        let y = SCREEN_H - BAR_H - height;
-        let ok = ctx.ui_set_properties(SIDEBAR, &format!("x: {x}px; y: {y}px; height: {height}px;"));
-        log(&format!("painel x={x} y={y} h={height}: {ok}"));
+fn register(ctx: &mut StableClient<'_>, path: &str, target: &'static AtomicUsize, index: usize) {
+    let ok = ctx.ui_register_click(path, "", move |_| target.store(index + 1, Ordering::Relaxed));
+    if !ok {
+        log(&format!("clique não registrado: {path}"));
     }
 }
 
-/// Mantém o conteúdo centralizado com o painel aberto ou fechado. Corrige pelo
-/// retângulo medido, sem depender de como o layout soma o `x` do menu.
-fn place_content(ctx: &mut StableClient<'_>, content_x: &mut f32) {
-    if let Some((x, ..)) = ctx.ui_node_rect(CONTENT) {
-        if (x - CONTENT_X).abs() > 0.5 {
-            *content_x += CONTENT_X - x;
+fn button(id: &str, pos: &str, width: u32, text: &str, children: &str) -> String {
+    format!(
+        " #{id}:color_icon_button {{ @\"asset/base/style/main#tertiary_button\"; {pos} width: {width}px; \
+         height: {ROW_H}px; text: {{ text: \"{text}\"; font: \"asset/base/font/set/bold\"; size: 18; \
+         align_x: Center; align_y: Center; }} {children} }}"
+    )
+}
+
+fn spawn_bar(ctx: &mut StableClient<'_>) {
+    let mut src = format!(
+        "classic_bar:color {{ width: {SCREEN_W}px; height: {BAR_H}px; anchor_y: 1; pivot_y: 1; color: #fffffeff; \
+         child_type: LeftToRight {{ spacing: {BUTTON_GAP}px; }}"
+    );
+    for (i, key) in GROUPS.iter().enumerate() {
+        let x = if i == 0 { BUTTON_X } else { 0 };
+        let text = format!("#asset/{MOD_ID}/text/ui?bar.{key}");
+        src.push_str(&button(&format!("b{i}"), &format!("x: {x}px; y: 4px;"), BUTTON_W, &text, ""));
+    }
+    src.push_str(" }");
+    let spawned = ctx.ui_spawn_source("main", &src);
+    log(&format!("barra criada: {spawned}"));
+    for i in 0..GROUPS.len() {
+        register(ctx, &format!("{BAR}.b{i}"), &CLICKED_BAR, i);
+    }
+}
+
+/// Atalho do item como o jogo mostra no menu lateral (respeita teclas remapeadas).
+fn shortcut(ctx: &mut StableClient<'_>, item: usize) -> Option<(String, u8)> {
+    let (_, node, _) = ITEMS.get(item)?;
+    let name = ctx.ui_text(&format!("{SIDEBAR}.{node}.data.key"))?;
+    let code = keys::virtual_key(&name)?;
+    Some((name, code))
+}
+
+fn close_panel(ctx: &mut StableClient<'_>, st: &mut State) {
+    st.menu = 0;
+    ctx.ui_remove_node(MENU_PANEL);
+}
+
+/// Painel do grupo, logo acima do botão que o abriu. Criado em `main`, depois do
+/// conteúdo: fica por cima e recebe os cliques.
+fn open_panel(ctx: &mut StableClient<'_>, st: &mut State, menu: usize) {
+    close_panel(ctx, st);
+    let group = menu - 1;
+    let mut rows = String::new();
+    let mut spawned = vec![];
+    for (i, (_, _, key)) in ITEMS.iter().enumerate().filter(|(_, it)| it.0 == group) {
+        let Some((name, _)) = shortcut(ctx, i) else { continue };
+        let label = format!(
+            "#key:label {{ @\"asset/base/style/main#label\"; anchor_x: 1; pivot_x: 1; x: -12px; width: 50px; \
+             height: {ROW_H}px; align_x: Right; align_y: Center; size: 16; color: #667085ff; \
+             ignore_event: true; text: \"{name}\"; }}"
+        );
+        let text = format!("#asset/base/text/ui?main.{key}");
+        rows.push_str(&button(&format!("r{i}"), "x: 4px;", PANEL_W - 8, &text, &label));
+        spawned.push(i);
+    }
+    let height = spawned.len() as u32 * (ROW_H + ROW_GAP) + ROW_GAP;
+    let x = BUTTON_X + group as u32 * (BUTTON_W + BUTTON_GAP) + (BUTTON_W - PANEL_W) / 2;
+    let y = SCREEN_H - BAR_H - height;
+    let src = format!(
+        "classic_menu:color {{ x: {x}px; y: {y}px; width: {PANEL_W}px; height: {height}px; color: #fffffeff; \
+         child_type: TopToBottom {{ spacing: {ROW_GAP}px; }}{rows} }}"
+    );
+    let ok = ctx.ui_spawn_source("main", &src);
+    log(&format!("painel {menu} ({} itens): {ok}", spawned.len()));
+    for i in spawned {
+        register(ctx, &format!("{MENU_PANEL}.r{i}"), &CLICKED_ITEM, i);
+    }
+    st.menu = menu;
+}
+
+fn send_item(ctx: &mut StableClient<'_>, st: &mut State, item: usize) {
+    match shortcut(ctx, item) {
+        Some((name, code)) => {
+            log(&format!("atalho pedido: {name}"));
+            st.sending = Some((code, 0));
         }
+        None => log(&format!("item {item} sem atalho")),
     }
-    ctx.ui_set_properties(CONTENT, &format!("x: {content_x}px; y: {CONTENT_Y}px;"));
 }
 
-/// Devolve o menu lateral ao estado original do jogo.
-fn restore(ctx: &mut StableClient<'_>) {
+/// Devolve a tela ao estado original do jogo.
+fn restore(ctx: &mut StableClient<'_>, st: &mut State) {
+    close_panel(ctx, st);
+    st.sending = None;
     ctx.ui_remove_node(BAR);
-    ctx.ui_set_properties(CONTENT, &format!("x: 0px; y: {CONTENT_Y_GAME}px;"));
-    ctx.ui_set_properties(SIDEBAR, "x: 0px; y: 0px; height: 1080px;");
-    set_visible(ctx, CONTENT, true);
+    let (x, y) = CONTENT_POS_GAME;
+    ctx.ui_set_properties(CONTENT, &format!("x: {x}px; y: {y}px;"));
     set_visible(ctx, SIDEBAR, true);
-    for item in ITEMS {
-        set_visible(ctx, &format!("{SIDEBAR}.{item}"), true);
-    }
 }
 
-fn dump(ctx: &mut StableClient<'_>, why: &str) {
-    let mut s = format!("---- {why} | aba={:?}\n", ctx.client_main_tab());
-    let mut paths: Vec<String> = ["main", "main.top", SIDEBAR, CONTENT, "main.bottom", BAR]
-        .map(String::from)
-        .to_vec();
-    paths.extend(ITEMS.iter().map(|i| format!("{SIDEBAR}.{i}")));
-    paths.extend((0..GROUPS.len()).map(|i| format!("{BAR}.b{i}")));
-    paths.extend(ctx.ui_child_names(CONTENT).iter().map(|c| format!("{CONTENT}.{c}")));
-    for p in &paths {
+fn dump(ctx: &mut StableClient<'_>) {
+    let mut s = format!("---- tecla P | aba={:?}\n", ctx.client_main_tab());
+    for p in ["main", SIDEBAR, CONTENT, "main.bottom", BAR, MENU_PANEL] {
         let _ = writeln!(s, "{p} vis={:?} rect={:?}", ctx.ui_visible(p), ctx.ui_node_rect(p));
     }
-    if ctx.ui_exists(HOUSE) {
-        let _ = writeln!(s, "{HOUSE} runner={:?}", ctx.ui_runner_name(HOUSE));
+    for (i, (_, node, _)) in ITEMS.iter().enumerate() {
+        let _ = writeln!(s, "{node} atalho={:?}", shortcut(ctx, i).map(|k| k.0));
     }
     log(&s);
+}
+
+fn update(ctx: &mut StableClient<'_>, st: &mut State) {
+    let mut pressed = [false; 2];
+    for (i, key) in ["O", "P"].iter().enumerate() {
+        let down = ctx.key_pressed(key);
+        pressed[i] = down && !st.keys_down[i];
+        st.keys_down[i] = down;
+    }
+    let [toggle, probe] = pressed;
+
+    let tab = ctx.client_main_tab();
+    if tab != st.tab {
+        log(&format!("aba {:?} -> {:?}", st.tab, tab));
+        st.tab = tab;
+        close_panel(ctx, st);
+    }
+    if probe {
+        dump(ctx);
+    }
+    if toggle {
+        st.off = !st.off;
+        log(&format!("modo clássico: {}", !st.off));
+        if st.off {
+            restore(ctx, st);
+        }
+    }
+    if st.off {
+        return;
+    }
+
+    if !ctx.ui_exists(BAR) {
+        st.menu = 0;
+        spawn_bar(ctx);
+    }
+    let (x, y) = CONTENT_POS;
+    ctx.ui_set_properties(CONTENT, &format!("x: {x}px; y: {y}px;"));
+
+    let bar = CLICKED_BAR.swap(0, Ordering::Relaxed);
+    if bar != 0 {
+        if bar == st.menu {
+            close_panel(ctx, st);
+        } else {
+            open_panel(ctx, st, bar);
+        }
+    }
+    let item = CLICKED_ITEM.swap(0, Ordering::Relaxed);
+    if item != 0 {
+        close_panel(ctx, st);
+        send_item(ctx, st, item - 1);
+    }
+
+    // Abre na Gaming House: uma vez por entrada no gerenciamento, se caiu na Home.
+    if !st.house_opened {
+        if st.tab.as_deref() == Some("Home") {
+            st.home_frames += 1;
+            if st.home_frames >= HOUSE_DELAY && keys::game_focused() {
+                st.house_opened = true;
+                send_item(ctx, st, HOUSE_ITEM);
+            }
+        } else if st.tab.is_some() {
+            st.house_opened = true;
+        }
+    }
+
+    if let Some((code, frame)) = st.sending {
+        if frame == KEY_AT {
+            log(&format!("atalho enviado: {}", keys::tap(code)));
+        }
+        st.sending = (frame < KEY_DONE).then_some((code, frame + 1));
+    }
+    set_visible(ctx, SIDEBAR, st.sending.is_some());
 }
 
 impl StableExtension for Client {
@@ -200,69 +319,16 @@ impl StableExtension for Client {
             || ctx.client_scene_kind() != Some(ClientSceneKindV1::Main)
             || !ctx.ui_exists(SIDEBAR)
         {
-            MENU.store(0, Ordering::Relaxed);
+            CLICKED_BAR.store(0, Ordering::Relaxed);
+            CLICKED_ITEM.store(0, Ordering::Relaxed);
+            st.menu = 0;
+            st.sending = None;
+            st.tab = None;
+            st.house_opened = false;
+            st.home_frames = 0;
             return;
         }
-
-        let mut pressed = [false; 2];
-        for (i, key) in ["O", "P"].iter().enumerate() {
-            let down = ctx.key_pressed(key);
-            pressed[i] = down && !st.keys_down[i];
-            st.keys_down[i] = down;
-        }
-        let [toggle, probe] = pressed;
-
-        let tab = ctx.client_main_tab();
-        if tab != st.tab {
-            log(&format!("aba {:?} -> {:?}", st.tab, tab));
-            st.tab = tab;
-            st.since_change = 0;
-            MENU.store(0, Ordering::Relaxed);
-        }
-        if toggle {
-            st.off = !st.off;
-            st.since_change = 0;
-            log(&format!("modo clássico: {}", !st.off));
-            if st.off {
-                MENU.store(0, Ordering::Relaxed);
-                st.menu = 0;
-                restore(ctx);
-                st.content_x = 0.0;
-            }
-        }
-        if probe {
-            dump(ctx, "tecla P");
-        }
-
-        if !st.off {
-            if !ctx.ui_exists(BAR) {
-                spawn_bar(ctx);
-                st.since_change = 0;
-            }
-            let clicked = CLICKED.swap(0, Ordering::Relaxed);
-            if clicked != 0 {
-                let open = MENU.load(Ordering::Relaxed);
-                MENU.store(if open == clicked { 0 } else { clicked }, Ordering::Relaxed);
-            }
-            let menu = MENU.load(Ordering::Relaxed);
-            if menu != st.menu {
-                st.menu = menu;
-                st.since_change = 0;
-            }
-            // Também no frame seguinte a uma troca de aba: o jogo recria o conteúdo.
-            let changed = st.since_change <= 1;
-            show_menu(ctx, menu, changed);
-            // Espaçados: o retângulo só reflete a mudança depois do layout.
-            if menu == 0 && matches!(st.since_change, 3 | 10 | 30) {
-                place_content(ctx, &mut st.content_x);
-            }
-        }
-
-        st.since_change = st.since_change.saturating_add(1);
-        if st.since_change == 60 {
-            let why = format!("menu={} off={}", st.menu, st.off);
-            dump(ctx, &why);
-        }
+        update(ctx, &mut st);
     }
 }
 
