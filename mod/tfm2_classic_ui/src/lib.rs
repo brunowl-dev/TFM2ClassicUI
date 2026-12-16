@@ -2,14 +2,13 @@
 //!
 //! Barra de botões embaixo; cada um abre um painel do mod por cima da tela. A API
 //! não troca de aba, então o item do painel aperta o atalho do próprio jogo
-//! (lido do menu lateral, que fica escondido). Teclas: O liga/desliga, P loga.
+//! (lido do menu lateral, que fica escondido). Tecla O liga/desliga.
 //!
 //! Aprendido no jogo (0.8.0):
 //! - criar a casa (`gaming_house_bg`) fora da aba dela dá panic e fecha o jogo;
 //! - o clique segue a ordem da árvore, não o `z`: o que abre por cima precisa ser
 //!   criado depois do conteúdo (aqui, direto em `main`).
 
-use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -99,7 +98,7 @@ static CLICKED_ITEM: AtomicUsize = AtomicUsize::new(0);
 #[derive(Default)]
 struct State {
     off: bool,
-    keys_down: [bool; 2],
+    key_down: bool,
     tab: Option<String>,
     /// Painel aberto: 0 = nenhum, n = GROUPS[n - 1].
     menu: usize,
@@ -266,25 +265,10 @@ fn restore(ctx: &mut StableClient<'_>, st: &mut State) {
     set_visible(ctx, SIDEBAR, true);
 }
 
-fn dump(ctx: &mut StableClient<'_>) {
-    let mut s = format!("---- tecla P | aba={:?}\n", ctx.client_main_tab());
-    for p in ["main", SIDEBAR, CONTENT, "main.bottom", BAR, MENU_PANEL] {
-        let _ = writeln!(s, "{p} vis={:?} rect={:?}", ctx.ui_visible(p), ctx.ui_node_rect(p));
-    }
-    for (i, (_, node, _)) in ITEMS.iter().enumerate() {
-        let _ = writeln!(s, "{node} atalho={:?}", shortcut(ctx, i).map(|k| k.0));
-    }
-    log(&s);
-}
-
 fn update(ctx: &mut StableClient<'_>, st: &mut State) {
-    let mut pressed = [false; 2];
-    for (i, key) in ["O", "P"].iter().enumerate() {
-        let down = ctx.key_pressed(key);
-        pressed[i] = down && !st.keys_down[i];
-        st.keys_down[i] = down;
-    }
-    let [toggle, probe] = pressed;
+    let down = ctx.key_pressed("O");
+    let toggle = down && !st.key_down;
+    st.key_down = down;
 
     let tab = ctx.client_main_tab();
     if tab != st.tab {
@@ -292,9 +276,6 @@ fn update(ctx: &mut StableClient<'_>, st: &mut State) {
         st.tab = tab;
         st.sending = None;
         close_panel(ctx, st);
-    }
-    if probe {
-        dump(ctx);
     }
     if toggle {
         st.off = !st.off;

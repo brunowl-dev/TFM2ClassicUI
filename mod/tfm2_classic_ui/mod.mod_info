@@ -1,10 +1,10 @@
 {
   "name": "Classic UI",
   "author": "LashBWL",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "mod_type": "native",
   "contains_code": true,
-  "description": "[PT] Gerenciamento no estilo do Teamfight Manager 1 (em desenvolvimento).\n[EN] Teamfight Manager 1 style management (work in progress).",
+  "description": "[PT] Gerenciamento no estilo do Teamfight Manager 1: botões embaixo (Team, Management, Competition, Game, System) com submenus, e o jogo abre na Gaming House. Tecla O volta ao menu original.\nLimitações: navega pelos atalhos do jogo; no Messenger o mod move o cursor e clica por você; o menu pode piscar. Só Windows.\n[EN] Teamfight Manager 1 style management: buttons at the bottom (Team, Management, Competition, Game, System) with submenus, and management opens on the Gaming House. O key brings back the original menu.\nLimitations: navigates using the game's shortcuts; for Messenger the mod moves the cursor and clicks for you; the menu may flash. Windows only.\nAll code was written by Claude (Anthropic AI).",
   "last_updated": "2026-12-16",
   "dependencies": [
     {

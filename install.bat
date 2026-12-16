@@ -23,4 +23,7 @@ if not exist "%DEST%" mkdir "%DEST%"
 copy /y "mod\tfm2_classic_ui\target\release\tfm2_classic_ui.dll" "%DEST%\" >nul || exit /b 1
 copy /y "mod\tfm2_classic_ui\mod.mod_info" "%DEST%\" >nul || exit /b 1
 xcopy /i /q /y "mod\tfm2_classic_ui\text" "%DEST%\text" >nul || exit /b 1
+copy /y "mod\tfm2_classic_ui\preview.png" "%DEST%\" >nul || exit /b 1
+rem mod.workshop_id: sem ele o uploader cria um item NOVO na Workshop.
+if exist "mod\tfm2_classic_ui\mod.workshop_id" copy /y "mod\tfm2_classic_ui\mod.workshop_id" "%DEST%\" >nul
 echo Instalado em "%DEST%".
