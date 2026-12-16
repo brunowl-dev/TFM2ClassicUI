@@ -1,4 +1,12 @@
-//! Aperta um atalho do jogo pelo Windows (a API do mod não troca de aba).
+//! Teclado e mouse pelo Windows: a API do mod não troca de aba.
+
+/// Posição na interface (1920x1080, centralizada) -> pixel dentro da janela.
+pub fn to_client(x: f32, y: f32, width: i32, height: i32) -> (i32, i32) {
+    let scale = (width as f32 / 1920.0).min(height as f32 / 1080.0);
+    let left = (width as f32 - 1920.0 * scale) / 2.0;
+    let top = (height as f32 - 1080.0 * scale) / 2.0;
+    ((left + x * scale).round() as i32, (top + y * scale).round() as i32)
+}
 
 /// Nome mostrado no menu do jogo ("F2", "J", "Home") -> código de tecla virtual.
 pub fn virtual_key(name: &str) -> Option<u8> {
@@ -20,6 +28,11 @@ mod os {
         fn MapVirtualKeyW(code: u32, map_type: u32) -> u32;
         fn GetForegroundWindow() -> *mut core::ffi::c_void;
         fn GetWindowThreadProcessId(window: *mut core::ffi::c_void, pid: *mut u32) -> u32;
+        fn GetClientRect(window: *mut core::ffi::c_void, rect: *mut [i32; 4]) -> i32;
+        fn ClientToScreen(window: *mut core::ffi::c_void, point: *mut [i32; 2]) -> i32;
+        fn GetCursorPos(point: *mut [i32; 2]) -> i32;
+        fn SetCursorPos(x: i32, y: i32) -> i32;
+        fn mouse_event(flags: u32, dx: u32, dy: u32, data: u32, extra: usize);
     }
 
     pub fn game_focused() -> bool {
@@ -44,6 +57,41 @@ mod os {
         }
         true
     }
+
+    /// Leva o cursor até um ponto da interface e devolve onde ele estava.
+    pub fn move_cursor(x: f32, y: f32) -> Option<(i32, i32)> {
+        if !game_focused() {
+            return None;
+        }
+        let (mut rect, mut origin, mut old) = ([0; 4], [0; 2], [0; 2]);
+        // SAFETY: os ponteiros são arrays locais com o layout de RECT e POINT.
+        unsafe {
+            let window = GetForegroundWindow();
+            if GetClientRect(window, &mut rect) == 0 || ClientToScreen(window, &mut origin) == 0 {
+                return None;
+            }
+            if GetCursorPos(&mut old) == 0 {
+                return None;
+            }
+            let (cx, cy) = super::to_client(x, y, rect[2], rect[3]);
+            SetCursorPos(origin[0] + cx, origin[1] + cy);
+        }
+        Some((old[0], old[1]))
+    }
+
+    pub fn set_cursor((x, y): (i32, i32)) {
+        // SAFETY: só reposiciona o cursor.
+        unsafe { SetCursorPos(x, y) };
+    }
+
+    /// Botão esquerdo. Sem o jogo em foco só solta (nunca deixa preso).
+    pub fn mouse_button(down: bool) {
+        if down && !game_focused() {
+            return;
+        }
+        // SAFETY: apenas enfileira um evento de mouse.
+        unsafe { mouse_event(if down { 2 } else { 4 }, 0, 0, 0, 0) };
+    }
 }
 
 #[cfg(not(windows))]
@@ -54,13 +102,26 @@ mod os {
     pub fn tap(_vk: u8) -> bool {
         false
     }
+    pub fn move_cursor(_x: f32, _y: f32) -> Option<(i32, i32)> {
+        None
+    }
+    pub fn set_cursor(_cursor: (i32, i32)) {}
+    pub fn mouse_button(_down: bool) {}
 }
 
-pub use os::{game_focused, tap};
+pub use os::{game_focused, mouse_button, move_cursor, set_cursor, tap};
 
 #[cfg(test)]
 mod tests {
-    use super::virtual_key;
+    use super::{to_client, virtual_key};
+
+    #[test]
+    fn interface_vira_pixel_da_janela() {
+        assert_eq!(to_client(40.0, 540.0, 1920, 1080), (40, 540));
+        assert_eq!(to_client(40.0, 540.0, 1280, 720), (27, 360));
+        // Janela mais alta que 16:9: faixas em cima e embaixo.
+        assert_eq!(to_client(0.0, 0.0, 1920, 1200), (0, 60));
+    }
 
     #[test]
     fn nomes_do_menu_viram_teclas() {

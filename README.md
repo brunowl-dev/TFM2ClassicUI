@@ -5,7 +5,7 @@
 Mod para **Teamfight Manager 2** (Team Samoyed) que traz de volta o jeito de gerenciar do
 **Teamfight Manager 1**.
 
-> 🚧 **Em desenvolvimento: ainda não há nada para instalar.**
+> 🚧 **Em desenvolvimento.** Ainda não está no Workshop. Feito para o jogo 0.8.0, no Windows.
 
 ---
 
@@ -21,10 +21,18 @@ Mod para **Teamfight Manager 2** (Team Samoyed) que traz de volta o jeito de ger
 ### Andamento
 
 - [x] Levantamento da tela de gerenciamento (testado no jogo 0.8.0)
-- [ ] Testar a casa na Home
-- [ ] Testar os botões do menu na parte de baixo
-- [ ] Submenus
+- [x] Barra de botões embaixo, com os nomes no idioma do jogo
+- [x] Submenus sobre o botão que os abre, sem menu lateral
+- [x] O gerenciamento abre na Gaming House
 - [ ] Van/ônibus (extra)
+
+### Como usar
+
+1. Feche o jogo e rode `install.bat` (precisa do Rust).
+2. Ative o mod **Classic UI** na lista de mods.
+
+A tecla `O` volta ao menu original do jogo (e religa o mod). O mod navega apertando os atalhos do
+próprio jogo (e, no Messenger, clicando no botão original).
 
 ### Arte
 
@@ -38,7 +46,7 @@ original.
 A **Teamfight Manager 2** mod that brings back the way you managed your team in
 **Teamfight Manager 1**.
 
-> 🚧 **Work in progress: there is nothing to install yet.**
+> 🚧 **Work in progress.** Not on the Workshop yet. Made for game version 0.8.0, on Windows.
 
 ### The idea
 
@@ -51,10 +59,18 @@ A **Teamfight Manager 2** mod that brings back the way you managed your team in
 ### Progress
 
 - [x] Mapping the management screen (tested on game 0.8.0)
-- [ ] Test showing the house on Home
-- [ ] Test moving the menu buttons to the bottom
-- [ ] Submenus
+- [x] Button bar at the bottom, labelled in the game's language
+- [x] Submenus above the button that opens them, no side menu
+- [x] Management opens on the Gaming House
 - [ ] Van/bus (extra)
+
+### How to use
+
+1. Close the game and run `install.bat` (requires Rust).
+2. Enable the **Classic UI** mod in the mod list.
+
+The `O` key brings back the game's original menu (and turns the mod on again). The mod navigates by
+pressing the game's own shortcuts (and, for Messenger, clicking the original button).
 
 ### Art
 

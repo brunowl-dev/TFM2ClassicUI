@@ -39,6 +39,7 @@ const BUTTON_X: u32 = 28;
 const BUTTON_W: u32 = 360;
 const BUTTON_GAP: u32 = 16;
 const PANEL_W: u32 = 280;
+const SIDEBAR_W: u32 = 264;
 const ROW_H: u32 = 40;
 const ROW_GAP: u32 = 4;
 
@@ -51,7 +52,8 @@ const KEY_SHOWN_AT: u32 = 2;
 const HOUSE_DELAY: u32 = 5;
 
 /// (botão da barra, item do menu lateral, chave do texto no jogo). Os itens são
-/// identificados pela posição nesta lista. O Messenger fica de fora: não tem atalho.
+/// identificados pela posição nesta lista. O Messenger não tem atalho: é clicado.
+const MESSENGER: &str = "news_category.messenger";
 const ITEMS: &[(usize, &str, &str)] = &[
     (0, "team_category.roaster", "roaster"),
     (0, "team_category.coach", "coach"),
@@ -69,11 +71,19 @@ const ITEMS: &[(usize, &str, &str)] = &[
     (2, "schedule_category.rank", "rank"),
     (3, "home.home", "home"),
     (3, "news_category.news", "news"),
+    (3, MESSENGER, "messenger"),
     (4, "etc_category.game_info", "game_info"),
     (4, "etc_category.statistics", "statistics"),
     (4, "etc_category.records", "records"),
 ];
 const HOUSE_ITEM: usize = 4;
+
+/// Frames do clique simulado: mover o cursor, apertar, soltar e devolver.
+const MOUSE_MOVE: u32 = 3;
+const MOUSE_DOWN: u32 = 5;
+const MOUSE_UP: u32 = 7;
+/// Onde clicar no botão do menu lateral: à esquerda, onde o conteúdo não o cobre.
+const CLICK_X: f32 = 40.0;
 
 /// Chaves dos botões da barra em text/ui.i18n.
 const GROUPS: &[&str] = &["team", "management", "competition", "game", "system"];
@@ -92,6 +102,8 @@ struct State {
     menu: usize,
     /// Atalho em andamento: (tecla, frames desde o pedido, menu lateral visível).
     sending: Option<(u8, u32, bool)>,
+    /// Clique simulado no Messenger: (frame, posição do cursor a devolver).
+    clicking: Option<(u32, (i32, i32))>,
     /// Ainda falta abrir a Gaming House desde a última entrada no gerenciamento.
     house_opened: bool,
     home_frames: u32,
@@ -175,8 +187,12 @@ fn open_panel(ctx: &mut StableClient<'_>, st: &mut State, menu: usize) {
     let group = menu - 1;
     let mut rows = String::new();
     let mut spawned = vec![];
-    for (i, (_, _, key)) in ITEMS.iter().enumerate().filter(|(_, it)| it.0 == group) {
-        let Some((name, _)) = shortcut(ctx, i) else { continue };
+    for (i, (_, node, key)) in ITEMS.iter().enumerate().filter(|(_, it)| it.0 == group) {
+        let name = match shortcut(ctx, i) {
+            Some((name, _)) => name,
+            None if *node == MESSENGER => String::new(),
+            None => continue,
+        };
         let label = format!(
             "#key:label {{ @\"asset/base/style/main#label\"; anchor_x: 1; pivot_x: 1; x: -12px; width: 50px; \
              height: {ROW_H}px; align_x: Right; align_y: Center; size: 16; color: #667085ff; \
@@ -202,6 +218,10 @@ fn open_panel(ctx: &mut StableClient<'_>, st: &mut State, menu: usize) {
 }
 
 fn send_item(ctx: &mut StableClient<'_>, st: &mut State, item: usize) {
+    if ITEMS.get(item).is_some_and(|it| it.1 == MESSENGER) {
+        st.clicking = Some((0, (0, 0)));
+        return;
+    }
     match shortcut(ctx, item) {
         Some((name, code)) => {
             log(&format!("atalho pedido: {name}"));
@@ -211,10 +231,31 @@ fn send_item(ctx: &mut StableClient<'_>, st: &mut State, item: usize) {
     }
 }
 
+/// Um frame do clique no botão original do Messenger (o menu já está visível).
+fn click_messenger(ctx: &mut StableClient<'_>, frame: u32, mut cursor: (i32, i32)) -> Option<(u32, (i32, i32))> {
+    match frame {
+        MOUSE_MOVE => {
+            let rect = ctx.ui_node_rect(&format!("{SIDEBAR}.{MESSENGER}"));
+            let moved = rect.and_then(|(x, y, _, h)| keys::move_cursor(x + CLICK_X, y + h / 2.0));
+            log(&format!("messenger: retângulo={rect:?} cursor movido={}", moved.is_some()));
+            cursor = moved?;
+        }
+        MOUSE_DOWN => keys::mouse_button(true),
+        MOUSE_UP => {
+            keys::mouse_button(false);
+            keys::set_cursor(cursor);
+            return None;
+        }
+        _ => {}
+    }
+    Some((frame + 1, cursor))
+}
+
 /// Devolve a tela ao estado original do jogo.
 fn restore(ctx: &mut StableClient<'_>, st: &mut State) {
     close_panel(ctx, st);
     st.sending = None;
+    st.clicking = None;
     ctx.ui_remove_node(BAR);
     let (x, y) = CONTENT_POS_GAME;
     ctx.ui_set_properties(CONTENT, &format!("x: {x}px; y: {y}px;"));
@@ -266,9 +307,6 @@ fn update(ctx: &mut StableClient<'_>, st: &mut State) {
         st.menu = 0;
         spawn_bar(ctx);
     }
-    let (x, y) = CONTENT_POS;
-    ctx.ui_set_properties(CONTENT, &format!("x: {x}px; y: {y}px;"));
-
     let bar = CLICKED_BAR.swap(0, Ordering::Relaxed);
     if bar != 0 {
         if bar == st.menu {
@@ -306,7 +344,16 @@ fn update(ctx: &mut StableClient<'_>, st: &mut State) {
             (false, true) => None,
         };
     }
-    set_visible(ctx, SIDEBAR, matches!(st.sending, Some((_, _, true))));
+    if let Some((frame, cursor)) = st.clicking {
+        st.clicking = click_messenger(ctx, frame, cursor);
+    }
+
+    let sidebar = st.clicking.is_some() || matches!(st.sending, Some((_, _, true)));
+    set_visible(ctx, SIDEBAR, sidebar);
+    // Com o menu visível o layout empurra o conteúdo: compensa para a tela não pular.
+    let (x, y) = CONTENT_POS;
+    let x = x as i32 - if sidebar { SIDEBAR_W as i32 } else { 0 };
+    ctx.ui_set_properties(CONTENT, &format!("x: {x}px; y: {y}px;"));
 }
 
 impl StableExtension for Client {
@@ -330,6 +377,7 @@ impl StableExtension for Client {
             CLICKED_ITEM.store(0, Ordering::Relaxed);
             st.menu = 0;
             st.sending = None;
+            st.clicking = None;
             st.tab = None;
             st.house_opened = false;
             st.home_frames = 0;
