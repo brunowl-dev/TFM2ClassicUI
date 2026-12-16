@@ -16,7 +16,6 @@ Mod para **Teamfight Manager 2** (Team Samoyed) que traz de volta o jeito de ger
 - **Casa no centro**: os jogadores na gaming house, viva, como tela principal do gerenciamento.
 - **Botões grandes embaixo**: no estilo do TFM1 (Team, Management, Competition, Game, System),
   cada um abrindo um submenu.
-- **Depois, se der**: van ou ônibus chegando antes da partida, conforme o nível da gaming house.
 
 ### Andamento
 
@@ -24,7 +23,9 @@ Mod para **Teamfight Manager 2** (Team Samoyed) que traz de volta o jeito de ger
 - [x] Barra de botões embaixo, com os nomes no idioma do jogo
 - [x] Submenus sobre o botão que os abre, sem menu lateral
 - [x] O gerenciamento abre na Gaming House
-- [ ] Van/ônibus (extra)
+
+A van/ônibus antes da partida ficou de fora: o fluxo do jogo já tem a própria cutscene de entrada
+no palco.
 
 ### Como usar
 
@@ -54,7 +55,6 @@ A **Teamfight Manager 2** mod that brings back the way you managed your team in
   screen.
 - **Big buttons at the bottom**: TFM1 style (Team, Management, Competition, Game, System), each
   opening a submenu.
-- **Later, maybe**: a van or bus pulling up before a match, depending on the gaming house level.
 
 ### Progress
 
@@ -62,7 +62,8 @@ A **Teamfight Manager 2** mod that brings back the way you managed your team in
 - [x] Button bar at the bottom, labelled in the game's language
 - [x] Submenus above the button that opens them, no side menu
 - [x] Management opens on the Gaming House
-- [ ] Van/bus (extra)
+
+The pre-match van/bus was left out: the game's flow already has its own stage entrance cutscene.
 
 ### How to use
 

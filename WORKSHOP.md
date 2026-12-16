@@ -15,6 +15,7 @@ O gerenciamento do Teamfight Manager 2 com o jeito do Teamfight Manager 1: a gam
 [*]A casa não aparece atrás de outras telas: criá-la fora da aba Gaming House fecha o jogo.
 [*]Só Windows. Testado na versão 0.8.0 do jogo.
 [*]O submenu não inclui Search nem League Teams.
+[*]Sem a van/ônibus antes da partida do TFM1: o jogo vai das partidas do dia para a escalação e para a própria cutscene de entrada no palco.
 [/list]
 
 Não usa arte do Teamfight Manager 1.
@@ -39,6 +40,7 @@ Teamfight Manager 2 management the Teamfight Manager 1 way: the gaming house fro
 [*]The house cannot show behind other screens: creating it outside the Gaming House tab closes the game.
 [*]Windows only. Tested on game version 0.8.0.
 [*]The submenus do not include Search or League Teams.
+[*]No TFM1 pre-match van/bus: the game goes from the day's matches to the lineup and then to its own stage entrance cutscene.
 [/list]
 
 No Teamfight Manager 1 art is used.
