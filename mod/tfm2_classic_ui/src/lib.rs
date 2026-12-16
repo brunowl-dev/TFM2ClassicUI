@@ -27,6 +27,13 @@ const SCREEN_W: u32 = 1920;
 const SCREEN_H: u32 = 1080;
 const BAR_H: u32 = 72;
 const CONTENT_W: u32 = 1656;
+/// x absoluto do conteúdo, centralizado.
+const CONTENT_X: f32 = ((SCREEN_W - CONTENT_W) / 2) as f32;
+/// Botões da barra (imagens geradas por art/make_buttons.py) e o menu lateral.
+const BUTTON_X: u32 = 28;
+const BUTTON_W: u32 = 360;
+const BUTTON_GAP: u32 = 16;
+const SIDEBAR_W: u32 = 264;
 
 /// Filhos do menu lateral (vistos na sonda, jogo 0.8.0).
 const ITEMS: &[&str] = &[
@@ -56,6 +63,8 @@ struct State {
     keys_down: [bool; 2],
     tab: Option<String>,
     menu: usize,
+    /// `x` aplicado ao conteúdo (deslocamento sobre a posição que o layout daria).
+    content_x: f32,
     /// Frames desde a última mudança; o log sai quando o layout já assentou.
     since_change: u32,
 }
@@ -82,15 +91,17 @@ fn log(msg: &str) {
 fn spawn_bar(ctx: &mut StableClient<'_>) {
     let mut src = format!(
         "classic_bar:color {{ width: 1920px; height: {BAR_H}px; anchor_y: 1; pivot_y: 1; color: #fffffeff; \
-         child_type: LeftToRight {{ spacing: 16px; }}"
+         child_type: LeftToRight {{ spacing: {BUTTON_GAP}px; }}"
     );
-    for (i, (name, _, _)) in GROUPS.iter().enumerate() {
-        let x = if i == 0 { 28 } else { 0 };
+    for i in 0..GROUPS.len() {
+        let x = if i == 0 { BUTTON_X } else { 0 };
         let _ = write!(
             src,
-            " #b{i}:color_icon_button {{ @\"asset/base/style/main#tertiary_button\"; x: {x}px; y: 8px; \
-             width: 360px; height: 56px; text: {{ text: \"{name}\"; font: \"asset/base/font/set/bold\"; \
-             size: 24; align_x: Center; align_y: Center; }} }}"
+            " #b{i}:button {{ x: {x}px; y: 4px; width: {BUTTON_W}px; height: 64px; \
+             source: \"asset/{MOD_ID}/ui/btn_{i}\"; color: #ffffffff; \
+             hover_sound: \"asset/base/sound/sfx/UI_mouse_hover\"; \
+             click_sound: \"asset/base/sound/sfx/UI_mouse_click\"; \
+             hover: {{ color: #fff2b0ff; }} active: {{ color: #ffd866ff; }} }}"
         );
     }
     src.push_str(" }");
@@ -115,19 +126,31 @@ fn set_visible(ctx: &mut StableClient<'_>, path: &str, visible: bool) {
 fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
     let group = menu.checked_sub(1).and_then(|i| GROUPS.get(i));
     set_visible(ctx, SIDEBAR, group.is_some());
-    if changed {
-        // Sem o menu lateral o conteúdo encosta na esquerda: centraliza.
-        let x = if group.is_some() { 0 } else { (SCREEN_W - CONTENT_W) / 2 };
-        ctx.ui_set_properties(CONTENT, &format!("x: {x}px;"));
-    }
     let Some((_, shown, height)) = group else { return };
     for item in ITEMS {
         set_visible(ctx, &format!("{SIDEBAR}.{item}"), shown.contains(item));
     }
     if changed {
+        // Centralizado sobre o botão que o abriu; z para ficar acima do conteúdo.
+        let x = BUTTON_X + (menu as u32 - 1) * (BUTTON_W + BUTTON_GAP) + (BUTTON_W - SIDEBAR_W) / 2;
         let y = SCREEN_H - BAR_H - height;
-        let ok = ctx.ui_set_properties(SIDEBAR, &format!("y: {y}px; height: {height}px;"));
-        log(&format!("painel y={y} h={height}: {ok}"));
+        let ok = ctx.ui_set_properties(SIDEBAR, &format!("x: {x}px; y: {y}px; height: {height}px; z: 200;"));
+        log(&format!("painel x={x} y={y} h={height}: {ok}"));
+    }
+}
+
+/// Mantém o conteúdo centralizado com o painel aberto ou fechado. Corrige pelo
+/// retângulo medido, sem depender de como o layout soma o `x` do menu.
+fn place_content(ctx: &mut StableClient<'_>, content_x: &mut f32) {
+    if let Some((x, ..)) = ctx.ui_node_rect(CONTENT) {
+        if (x - CONTENT_X).abs() > 0.5 {
+            *content_x += CONTENT_X - x;
+            ctx.ui_set_properties(CONTENT, &format!("x: {content_x}px;"));
+        }
+    }
+    // Sobe a casa para a barra não cortar o botão "Manage House".
+    if ctx.ui_exists(HOUSE) {
+        ctx.ui_set_properties(HOUSE, "y: -16px;");
     }
 }
 
@@ -135,7 +158,7 @@ fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
 fn restore(ctx: &mut StableClient<'_>) {
     ctx.ui_remove_node(BAR);
     ctx.ui_set_properties(CONTENT, "x: 0px;");
-    ctx.ui_set_properties(SIDEBAR, "y: 0px; height: 1080px;");
+    ctx.ui_set_properties(SIDEBAR, "x: 0px; y: 0px; height: 1080px; z: 0;");
     set_visible(ctx, SIDEBAR, true);
     for item in ITEMS {
         set_visible(ctx, &format!("{SIDEBAR}.{item}"), true);
@@ -203,6 +226,7 @@ impl StableExtension for Client {
                 MENU.store(0, Ordering::Relaxed);
                 st.menu = 0;
                 restore(ctx);
+                st.content_x = 0.0;
             }
         }
         if probe {
@@ -227,6 +251,10 @@ impl StableExtension for Client {
             // Também no frame seguinte a uma troca de aba: o jogo recria o conteúdo.
             let changed = st.since_change <= 1;
             show_menu(ctx, menu, changed);
+            // Espaçados: o retângulo só reflete a mudança depois do layout.
+            if matches!(st.since_change, 3 | 10 | 30) {
+                place_content(ctx, &mut st.content_x);
+            }
         }
 
         st.since_change = st.since_change.saturating_add(1);

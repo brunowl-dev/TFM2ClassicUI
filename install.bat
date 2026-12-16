@@ -22,4 +22,5 @@ set DEST=%GAME%\mods\tfm2_classic_ui
 if not exist "%DEST%" mkdir "%DEST%"
 copy /y "mod\tfm2_classic_ui\target\release\tfm2_classic_ui.dll" "%DEST%\" >nul || exit /b 1
 copy /y "mod\tfm2_classic_ui\mod.mod_info" "%DEST%\" >nul || exit /b 1
+xcopy /i /q /y "mod\tfm2_classic_ui\ui" "%DEST%\ui" >nul || exit /b 1
 echo Instalado em "%DEST%".
