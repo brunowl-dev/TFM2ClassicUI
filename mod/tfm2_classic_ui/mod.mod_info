@@ -1,0 +1,15 @@
+{
+  "name": "Classic UI",
+  "author": "LashBWL",
+  "version": "0.1.0",
+  "mod_type": "native",
+  "contains_code": true,
+  "description": "[PT] Gerenciamento no estilo do Teamfight Manager 1 (em desenvolvimento).\n[EN] Teamfight Manager 1 style management (work in progress).",
+  "last_updated": "2026-12-16",
+  "dependencies": [
+    {
+      "mod_id": "base",
+      "version": ">=0.8.0"
+    }
+  ]
+}
