@@ -1,0 +1,6 @@
+referencia/
+target/
+mod/mod-api-stable/
+*.dll
+*.exe
+CLAUDE.md
