@@ -2,7 +2,10 @@
 //!
 //! Primeira versão de teste: barra de botões embaixo que abre o menu do próprio
 //! jogo (movido, não recriado, para os cliques continuarem navegando).
-//! Teclas: O liga/desliga, I põe a casa na aba atual, P grava o estado no log.
+//! Teclas: O liga/desliga, P grava o estado no log.
+//!
+//! NÃO criar a casa (`gaming_house_bg`) fora da aba Gaming House: o jogo dá panic
+//! (data.rs, unwrap em None) e fecha. A casa é a própria aba.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -17,14 +20,13 @@ const MOD_ID: &str = "tfm2_classic_ui";
 
 const SIDEBAR: &str = "main.top.left";
 const BAR: &str = "main.classic_bar";
-const HOUSE_PARENT: &str = "main.top.right";
-const HOUSE_WRAP: &str = "main.top.right.classic_house";
-const HOUSE_COPY: &str = "main.top.right.classic_house.gaming_house_bg";
-const HOUSE_GAME: &str = "main.top.right.gaming_house_bg";
-const HOUSE_ASSET: &str = "asset/base/ui/layout/gaming_house_bg";
+const CONTENT: &str = "main.top.right";
+const HOUSE: &str = "main.top.right.gaming_house_bg";
 
+const SCREEN_W: u32 = 1920;
 const SCREEN_H: u32 = 1080;
 const BAR_H: u32 = 72;
+const CONTENT_W: u32 = 1656;
 
 /// Filhos do menu lateral (vistos na sonda, jogo 0.8.0).
 const ITEMS: &[&str] = &[
@@ -51,8 +53,7 @@ static CLICKED: AtomicUsize = AtomicUsize::new(0);
 #[derive(Default)]
 struct State {
     off: bool,
-    house: bool,
-    keys_down: [bool; 3],
+    keys_down: [bool; 2],
     tab: Option<String>,
     menu: usize,
     /// Frames desde a última mudança; o log sai quando o layout já assentou.
@@ -114,6 +115,11 @@ fn set_visible(ctx: &mut StableClient<'_>, path: &str, visible: bool) {
 fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
     let group = menu.checked_sub(1).and_then(|i| GROUPS.get(i));
     set_visible(ctx, SIDEBAR, group.is_some());
+    if changed {
+        // Sem o menu lateral o conteúdo encosta na esquerda: centraliza.
+        let x = if group.is_some() { 0 } else { (SCREEN_W - CONTENT_W) / 2 };
+        ctx.ui_set_properties(CONTENT, &format!("x: {x}px;"));
+    }
     let Some((_, shown, height)) = group else { return };
     for item in ITEMS {
         set_visible(ctx, &format!("{SIDEBAR}.{item}"), shown.contains(item));
@@ -128,6 +134,7 @@ fn show_menu(ctx: &mut StableClient<'_>, menu: usize, changed: bool) {
 /// Devolve o menu lateral ao estado original do jogo.
 fn restore(ctx: &mut StableClient<'_>) {
     ctx.ui_remove_node(BAR);
+    ctx.ui_set_properties(CONTENT, "x: 0px;");
     ctx.ui_set_properties(SIDEBAR, "y: 0px; height: 1080px;");
     set_visible(ctx, SIDEBAR, true);
     for item in ITEMS {
@@ -135,40 +142,19 @@ fn restore(ctx: &mut StableClient<'_>) {
     }
 }
 
-fn toggle_house(ctx: &mut StableClient<'_>, on: bool) {
-    if !on {
-        ctx.ui_remove_node(HOUSE_WRAP);
-        return;
-    }
-    // Embrulho com id próprio: o nó do jogo na aba Gaming House tem o mesmo nome da casa.
-    let wrap = ctx.ui_spawn_source(HOUSE_PARENT, "classic_house:empty { width: 100%; height: 100%; }");
-    let house = ctx.ui_spawn_template(HOUSE_WRAP, HOUSE_ASSET, true);
-    log(&format!("casa: embrulho={wrap} template={house}"));
-}
-
 fn dump(ctx: &mut StableClient<'_>, why: &str) {
     let mut s = format!("---- {why} | aba={:?}\n", ctx.client_main_tab());
-    let mut paths: Vec<String> = ["main", "main.top", SIDEBAR, HOUSE_PARENT, "main.bottom", BAR]
+    let mut paths: Vec<String> = ["main", "main.top", SIDEBAR, CONTENT, "main.bottom", BAR]
         .map(String::from)
         .to_vec();
     paths.extend(ITEMS.iter().map(|i| format!("{SIDEBAR}.{i}")));
     paths.extend((0..GROUPS.len()).map(|i| format!("{BAR}.b{i}")));
-    for parent in [HOUSE_PARENT, HOUSE_WRAP] {
-        paths.extend(ctx.ui_child_names(parent).iter().map(|c| format!("{parent}.{c}")));
-    }
+    paths.extend(ctx.ui_child_names(CONTENT).iter().map(|c| format!("{CONTENT}.{c}")));
     for p in &paths {
         let _ = writeln!(s, "{p} vis={:?} rect={:?}", ctx.ui_visible(p), ctx.ui_node_rect(p));
     }
-    for house in [HOUSE_GAME, HOUSE_COPY] {
-        if !ctx.ui_exists(house) {
-            continue;
-        }
-        let _ = writeln!(s, "{house} runner={:?}", ctx.ui_runner_name(house));
-        let _ = writeln!(s, "{house} state={:?}", ctx.ui_state_json(house));
-        for c in ctx.ui_child_names(&format!("{house}.bg")) {
-            let p = format!("{house}.bg.{c}");
-            let _ = writeln!(s, "{p} vis={:?} filhos={:?}", ctx.ui_visible(&p), ctx.ui_child_count(&p));
-        }
+    if ctx.ui_exists(HOUSE) {
+        let _ = writeln!(s, "{HOUSE} runner={:?}", ctx.ui_runner_name(HOUSE));
     }
     log(&s);
 }
@@ -176,7 +162,7 @@ fn dump(ctx: &mut StableClient<'_>, why: &str) {
 impl StableExtension for Client {
     fn on_init(&self, _ctx: &mut StableClient<'_>) {
         if let Some(p) = log_path() {
-            let _ = fs::remove_file(p);
+            let _ = fs::rename(&p, p.with_extension("prev.log"));
         }
         log("init");
     }
@@ -194,34 +180,20 @@ impl StableExtension for Client {
             return;
         }
 
-        let mut pressed = [false; 3];
-        for (i, key) in ["O", "I", "P"].iter().enumerate() {
+        let mut pressed = [false; 2];
+        for (i, key) in ["O", "P"].iter().enumerate() {
             let down = ctx.key_pressed(key);
             pressed[i] = down && !st.keys_down[i];
             st.keys_down[i] = down;
         }
-        let [toggle, house, probe] = pressed;
+        let [toggle, probe] = pressed;
 
         let tab = ctx.client_main_tab();
         if tab != st.tab {
-            log(&format!(
-                "aba {:?} -> {:?} (casa do mod ainda existe: {})",
-                st.tab,
-                tab,
-                ctx.ui_exists(HOUSE_WRAP)
-            ));
+            log(&format!("aba {:?} -> {:?}", st.tab, tab));
             st.tab = tab;
             st.since_change = 0;
             MENU.store(0, Ordering::Relaxed);
-            if st.house {
-                st.house = false;
-                toggle_house(ctx, false);
-            }
-        }
-        if house {
-            st.house = !st.house;
-            st.since_change = 0;
-            toggle_house(ctx, st.house);
         }
         if toggle {
             st.off = !st.off;
@@ -248,17 +220,18 @@ impl StableExtension for Client {
                 MENU.store(if open == clicked { 0 } else { clicked }, Ordering::Relaxed);
             }
             let menu = MENU.load(Ordering::Relaxed);
-            let changed = menu != st.menu;
-            if changed {
+            if menu != st.menu {
                 st.menu = menu;
                 st.since_change = 0;
             }
+            // Também no frame seguinte a uma troca de aba: o jogo recria o conteúdo.
+            let changed = st.since_change <= 1;
             show_menu(ctx, menu, changed);
         }
 
         st.since_change = st.since_change.saturating_add(1);
         if st.since_change == 60 {
-            let why = format!("menu={} off={} casa={}", st.menu, st.off, st.house);
+            let why = format!("menu={} off={}", st.menu, st.off);
             dump(ctx, &why);
         }
     }
